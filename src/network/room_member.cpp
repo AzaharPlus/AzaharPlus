@@ -14,6 +14,7 @@
 #include "network/room_member.h"
 #include "core/zip_pass.h"
 #include "common/file_util.h"
+#include "core/hle/service/am/am.h"
 #include "core/loader/ncch.h"
 
 namespace Network {
