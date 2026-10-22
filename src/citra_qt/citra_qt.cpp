@@ -1527,7 +1527,7 @@ GMainWindow::GMainWindow(Core::System& system_)
     statusBar()->hide();
 
     default_theme_paths = QIcon::themeSearchPaths();
-    UpdateUITheme();
+    UpdateUITheme(false);
 
 #ifdef USE_DISCORD_PRESENCE
     SetDiscordEnabled(UISettings::values.enable_discord_presence.GetValue());
@@ -1599,6 +1599,8 @@ GMainWindow::GMainWindow(Core::System& system_)
 
     show();
 
+    UpdateUITheme();
+	
 #ifdef __APPLE__
     if (AppleUtils::IsRunningFromTerminal()) {
         QMessageBox::warning(
@@ -5755,7 +5757,7 @@ inline bool isDarkMode() {
 #endif
 }
 
-void GMainWindow::UpdateUITheme() {
+void GMainWindow::UpdateUITheme(bool applyStyleSheet) {
     const QString icons_base_path = QStringLiteral(":/icons/");
     QString default_theme;
     if (!isDarkMode()) {
@@ -5773,7 +5775,7 @@ void GMainWindow::UpdateUITheme() {
     if (is_default_theme || current_theme.isEmpty()) {
         const QString theme_uri(QStringLiteral(":default/style.qss"));
         QFile f(theme_uri);
-        if (f.open(QFile::ReadOnly | QFile::Text)) {
+        if (applyStyleSheet && f.open(QFile::ReadOnly | QFile::Text)) {
             QTextStream ts(&f);
             qApp->setStyleSheet(ts.readAll());
             setStyleSheet(ts.readAll());
@@ -5788,7 +5790,7 @@ void GMainWindow::UpdateUITheme() {
     } else {
         const QString theme_uri(QLatin1Char{':'} + current_theme + QStringLiteral("/style.qss"));
         QFile f(theme_uri);
-        if (f.open(QFile::ReadOnly | QFile::Text)) {
+        if (applyStyleSheet && f.open(QFile::ReadOnly | QFile::Text)) {
             QTextStream ts(&f);
             qApp->setStyleSheet(ts.readAll());
             setStyleSheet(ts.readAll());

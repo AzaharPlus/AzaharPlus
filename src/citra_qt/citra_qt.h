@@ -103,7 +103,7 @@ class GMainWindow : public QMainWindow {
 
 public:
     void filterBarSetChecked(bool state);
-    void UpdateUITheme();
+    void UpdateUITheme(bool applyStyleSheet = true);
 
     explicit GMainWindow(Core::System& system);
     ~GMainWindow();
