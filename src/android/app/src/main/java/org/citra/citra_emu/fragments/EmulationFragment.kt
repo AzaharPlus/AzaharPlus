@@ -14,7 +14,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.Configuration
-import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
@@ -81,7 +80,6 @@ import org.citra.citra_emu.utils.AmiiboDatabase.Companion.amiibos
 import org.citra.citra_emu.utils.AmiiboDatabase.Companion.amiibos_series
 import org.citra.citra_emu.utils.AmiiboUsageDatabase
 import org.citra.citra_emu.utils.AmiiboUsageDatabase.Companion.amiibos_usages
-import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.utils.DirectoryInitialization
 import org.citra.citra_emu.utils.DirectoryInitialization.DirectoryInitializationState
 import org.citra.citra_emu.utils.EmulationLifecycleUtil
@@ -139,71 +137,40 @@ class EmulationFragment :
 
         AmiiboUsageDatabase.initialize()
         AmiiboUsageDatabase.initialize2()
-        val intent = requireActivity().intent
-        var intentUri: Uri? = intent.data
-        val oldIntentInfo = Pair(
-            intent.getStringExtra("SelectedGame"),
-            intent.getStringExtra("SelectedTitle")
-        )
-        var intentGame: Game? = null
-        intentUri = if (intentUri == null && oldIntentInfo.first != null) {
-            Uri.parse(oldIntentInfo.first)
-        } else {
-            intentUri
+
+        // The game should have already been resolved and parsed by the Game Activity and stored in
+        // the companion object, but otherwise parse it again
+        val resolvedGame =
+            EmulationActivity.processGame
+                ?: GameHelper.getGameFromIntent(requireActivity(), requireActivity().intent)
+        if (resolvedGame == null) {
+            abortLaunch()
+            return
         }
-        if (intentUri != null) {
-            if (!BuildUtil.isGooglePlayBuild) {
-                val intentUriString = intentUri.toString()
-                // We need to build a special path as the incoming URI may be SAF exclusive
-                Log.warning(
-                    "[EmulationFragment] Cannot determine native path of URI \"" +
-                        intentUriString + "\", using file descriptor instead."
-                )
-                if (!intentUriString.startsWith("!")) {
-                    gameFd =
-                        requireContext().contentResolver.openFileDescriptor(
-                            intentUri,
-                            "r"
-                        )?.detachFd()
-                    intentUri = if (gameFd != null) {
-                        Uri.parse("fd://" + gameFd.toString())
-                    } else {
-                        null
-                    }
-                }
+        game = resolvedGame
+
+        // A cached fd:// path points at a descriptor the activity already closed, so open a live one
+        var launchPath = game.path
+        if (launchPath.startsWith("fd://")) {
+            val uri = GameHelper.getLaunchUri(requireActivity().intent)
+            gameFd = uri?.let {
+                requireContext().contentResolver.openFileDescriptor(it, "r")?.detachFd()
             }
-            intentGame =
-                intentUri?.let {
-                    // isInstalled, addedToLibrary and mediaType do not matter here
-                    GameHelper.getGame(
-                        it,
-                        isInstalled = false,
-                        addedToLibrary = false,
-                        mediaType = Game.MediaType.GAME_CARD
-                    )
-                }
+            if (gameFd == null) {
+                abortLaunch()
+                return
+            }
+            launchPath = "fd://$gameFd"
         }
 
         val insertedCartridge = preferences.getString("insertedCartridge", "")
         NativeLibrary.setInsertedCartridge(insertedCartridge ?: "")
 
-        try {
-            game = args.game ?: intentGame!!
-        } catch (e: NullPointerException) {
-            Toast.makeText(
-                requireContext(),
-                R.string.no_game_present,
-                Toast.LENGTH_SHORT
-            ).show()
-            requireActivity().finish()
-            return
-        }
-
-        Log.info("[EmulationFragment] Starting application " + game.path)
+        Log.info("[EmulationFragment] Starting application " + launchPath)
 
         // So this fragment doesn't restart on configuration changes; i.e. rotation.
         retainInstance = true
-        emulationState = EmulationState(game.path)
+        emulationState = EmulationState(launchPath)
         screenAdjustmentUtil =
             ScreenAdjustmentUtil(
                 requireContext(),
@@ -211,6 +178,11 @@ class EmulationFragment :
             )
         EmulationLifecycleUtil.addPauseResumeHook(onPause)
         EmulationLifecycleUtil.addShutdownHook(onShutdown)
+    }
+
+    private fun abortLaunch() {
+        Toast.makeText(requireContext(), R.string.no_game_present, Toast.LENGTH_SHORT).show()
+        requireActivity().finish()
     }
 
     override fun onCreateView(
@@ -414,7 +386,22 @@ class EmulationFragment :
                     SettingsActivity.launch(
                         requireContext(),
                         SettingsFile.FILE_NAME_CONFIG,
+                        null,
                         null
+                    )
+
+                    true
+                }
+
+                R.id.menu_application_settings -> {
+                    val titleId = NativeLibrary.getRunningTitleId()
+
+                    val gameId = String.format("%016X", titleId)
+                    SettingsActivity.launch(
+                        requireContext(),
+                        SettingsFile.FILE_NAME_CONFIG,
+                        gameId,
+                        game.title
                     )
 
                     true
@@ -515,6 +502,10 @@ class EmulationFragment :
                             ViewUtils.showView(binding.surfaceInputOverlay)
                             binding.inGameMenu.menu.findItem(R.id.menu_emulation_savestates)
                                 .setVisible(NativeLibrary.getSavestateInfo() != null)
+                            binding.inGameMenu.menu.findItem(
+                                R.id.menu_application_settings
+                            ).isVisible =
+                                NativeLibrary.getRunningTitleId() != 0L
                             binding.drawerLayout.setDrawerLockMode(
                                 EmulationMenuSettings.drawerLockMode
                             )
@@ -539,6 +530,7 @@ class EmulationFragment :
 
     override fun onResume() {
         super.onResume()
+        if (!::emulationState.isInitialized) return
         if (NativeLibrary.isRunning()) {
             emulationState.unpause()
 
@@ -1762,13 +1754,14 @@ class EmulationFragment :
 
         @Synchronized
         fun stop() {
-            if (state != State.STOPPED) {
-                Log.debug("[EmulationFragment] Stopping emulation.")
-                state = State.STOPPED
-                NativeLibrary.stopEmulation()
-            } else {
+            if (state == State.STOPPED || !NativeLibrary.isRunning()) {
                 Log.warning("[EmulationFragment] Stop called while already stopped.")
+            } else {
+                Log.debug("[EmulationFragment] Stopping emulation.")
             }
+            state = State.STOPPED
+            NativeLibrary.stopEmulation()
+            EmulationActivity.processGame = null
         }
 
         // State changing methods
@@ -1860,7 +1853,9 @@ class EmulationFragment :
                 }
 
                 State.PAUSED -> {
-                    Log.debug("[EmulationFragment] Resuming emulation.")
+                    Log.debug(
+                        "[EmulationFragment] Surface restored while paused. Waiting for resume.."
+                    )
                     unpause()
                 }
 
