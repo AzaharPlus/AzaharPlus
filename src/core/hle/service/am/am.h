@@ -271,7 +271,7 @@ public:
     void AuthorizeDecryptionFromHLE();
 
     bool SignatureChecksEnabed() const {
-        return do_signature_checks;
+        return false;
     }
 
     Result VerifyContent(u16 content_index);

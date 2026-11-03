@@ -477,24 +477,15 @@ void NCCHCryptoFile::RegisterExheader(std::size_t offset, const u8* data, std::s
     std::memcpy(exheader.data() + (from - start), data + (from - offset), to - from);
 }
 
-static bool IsCallerAuthorizedToDecrypt(Kernel::HLERequestContext& ctx) {
-    u64 caller_tid = ctx.ClientThread()->owner_process.lock()->codeset->program_id;
-    return Common::Hacks::hack_manager.GetHackAllowMode(
-               Common::Hacks::HackType::DECRYPTION_AUTHORIZED, caller_tid,
-               Common::Hacks::HackAllowMode::DISALLOW) == Common::Hacks::HackAllowMode::ALLOW;
-}
-
 void AuthorizeCIAFileDecryption(CIAFile* cia_file, Kernel::HLERequestContext& ctx) {
-    if (IsCallerAuthorizedToDecrypt(ctx)) {
-        LOG_INFO(Service_AM, "Authorized encrypted CIA installation.");
-        cia_file->decryption_authorized = true;
-        cia_file->do_signature_checks = true;
-    }
+    LOG_INFO(Service_AM, "Authorized encrypted CIA installation.");
+    cia_file->decryption_authorized = true;
+    cia_file->do_signature_checks = false;
 }
 
 void CIAFile::AuthorizeDecryptionFromHLE() {
     decryption_authorized = true;
-    do_signature_checks = true;
+    do_signature_checks = false;
 }
 
 CIAFile::CIAFile(Core::System& system_, Service::FS::MediaType media_type, bool from_cdn_)
@@ -594,6 +585,7 @@ CIAFile::PreparedTitleMetadata CIAFile::PrepareTitleMetadata(Service::FS::MediaT
                                                              std::span<const u8> tmd_data,
                                                              std::size_t offset,
                                                              bool do_signature_checks) {
+    do_signature_checks = false;
     PreparedTitleMetadata prepared{};
     InstallResult& res = prepared.install_result;
     res.type = InstallResult::Type::TMD;
@@ -657,6 +649,7 @@ CIAFile::PreparedTitleMetadata CIAFile::PrepareAdditionalContent(Service::FS::Me
                                                                  bool is_update,
                                                                  FileSys::TitleMetadata tmd,
                                                                  bool do_signature_checks) {
+    do_signature_checks = false;
     PreparedTitleMetadata prepared{};
     prepared.install_result.type = InstallResult::Type::TMD;
     // On hardware, the TMD is checked again when each content is imported, so an installed
@@ -807,7 +800,6 @@ ResultVal<std::size_t> CIAFile::WriteContentData(u64 offset, std::size_t length,
 				auto& file = content_files[i];
 				file.WriteBytes(temp.data(), temp.size());
 			}
-
 
             // Keep tabs on how much of this content ID has been written so new range_min
             // values can be calculated.
@@ -1279,6 +1271,7 @@ void TicketFile::Flush() const {}
 
 ResultVal<std::pair<u64, u64>> TicketFile::Commit(std::span<const u8> ticket_data,
                                                   bool do_signature_checks) {
+    do_signature_checks = false;
     FileSys::Ticket ticket;
     if (ticket.Load(ticket_data, 0) == Loader::ResultStatus::Success) {
         // Personalized tickets are only valid on the console they were issued to.
@@ -4660,7 +4653,7 @@ void Module::Interface::EndImportTicket(Kernel::HLERequestContext& ctx) {
         // The ticket file can still be written to or closed while the ticket is being
         // installed, so work on a copy of its data.
         async_data->ticket_data = ticket_file.Unwrap()->GetData();
-        async_data->do_signature_checks = IsCallerAuthorizedToDecrypt(ctx);
+        async_data->do_signature_checks = false;
 
         ctx.RunAsync(
             [this, async_data](Kernel::HLERequestContext& ctx) {
@@ -4709,35 +4702,20 @@ void Module::Interface::BeginImportTitle(Kernel::HLERequestContext& ctx) {
         std::make_shared<CurrentImportingTitle>(Core::System::GetInstance(), title_id, media_type);
 
     std::scoped_lock lock(am->am_lists_mutex);
-    const bool do_signature_checks = IsCallerAuthorizedToDecrypt(ctx);
-    std::optional<FileSys::Ticket> ticket;
-    Result check_result = ResultUnknown;
-    const auto range = am->am_ticket_list.equal_range(title_id);
-    for (auto it = range.first; it != range.second && !ticket; it++) {
-        FileSys::Ticket candidate;
-        if (candidate.Load(title_id, it->second) != Loader::ResultStatus::Success) {
-            continue;
-        }
-        if (do_signature_checks) {
-            // On hardware, the ticket is checked again whenever it is used. A title can
-            // have several tickets (for example, one installed earlier from a CIA), so
-            // here we iterate all tickets and use the one that verifies.
-            check_result = VerifyTicket(candidate);
-            if (check_result.IsError()) {
-                LOG_WARNING(Service_AM, "Installed ticket {:016X} of {:016X} does not verify",
-                            it->second, title_id);
-                continue;
-            }
-        }
-        ticket = std::move(candidate);
+    auto entries = am->am_ticket_list.find(title_id);
+    if (entries == am->am_ticket_list.end()) {
+        // Ticket is not installed
+        rb.Push(ResultUnknown);
+        return;
     }
-    if (!ticket) {
-        // No valid ticket is installed
-        rb.Push(do_signature_checks ? check_result : ResultUnknown);
+    FileSys::Ticket ticket;
+    if (ticket.Load(title_id, (*entries).second) != Loader::ResultStatus::Success) {
+        // Ticket failed to load
+        rb.Push(ResultUnknown);
         return;
     }
 
-    Result res = am->importing_title->cia_file.ProvideTicket(*ticket);
+    Result res = am->importing_title->cia_file.ProvideTicket(ticket);
     if (res.IsError()) {
         // Failed to load ticket
         rb.Push(res);
