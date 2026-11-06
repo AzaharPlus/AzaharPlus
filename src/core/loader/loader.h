@@ -98,8 +98,8 @@ public:
         std::size_t default_compress_frame_size{};
     };
 
-    explicit AppLoader(Core::System& system_, FileUtil::IOFile&& file)
-        : system(system_), file(std::make_unique<FileUtil::IOFile>(std::move(file))) {}
+    explicit AppLoader(Core::System& system_, FileUtil::IOFileBase&& file)
+        : system(system_), file(file.OpenCopy()) {}
     virtual ~AppLoader() {}
 
     /**

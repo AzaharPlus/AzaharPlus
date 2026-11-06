@@ -334,7 +334,13 @@ ResultStatus AppLoader_NCCH::OpenUpdateNCCH() {
                     result = open_update(bundle_cia_handler->OpenContentFile(
                         update_tid, Service::FS::MediaType::SDMC, 0));
                 }
-            }
+            } else {
+				// check global cia handler
+				if (Service::AM::getGlobalCiaHandler()->HasTitle(update_tid, Service::FS::MediaType::SDMC, 0)) {
+                    result = open_update(Service::AM::getGlobalCiaHandler()->OpenContentFile(
+                        update_tid, Service::FS::MediaType::SDMC, 0));
+                }
+			}
         }
     }
 

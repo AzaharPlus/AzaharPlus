@@ -1128,6 +1128,13 @@ jboolean Java_org_citra_citra_1emu_NativeLibrary_loadAmiibo(JNIEnv* env,
     return static_cast<jboolean>(nfc->LoadAmiibo(filepath));
 }
 
+jboolean Java_org_citra_citra_1emu_NativeLibrary_registerBundle(JNIEnv* env,
+                                                            [[maybe_unused]] jobject obj,
+                                                            jstring j_file) {
+    std::string filepath = GetJString(env, j_file);
+    return static_cast<jboolean>(Service::AM::getGlobalCiaHandler()->RegisterBundle(filepath));
+}
+
 void Java_org_citra_citra_1emu_NativeLibrary_removeAmiibo([[maybe_unused]] JNIEnv* env,
                                                           [[maybe_unused]] jobject obj) {
     Core::System& system{Core::System::GetInstance()};

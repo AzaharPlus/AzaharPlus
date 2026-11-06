@@ -98,6 +98,13 @@ struct TicketInfo {
 
 static_assert(sizeof(TicketInfo) == 0x18, "Ticket info structure size is wrong");
 
+static std::map<std::string, bool> registeredCias;
+static BundleCIAHandler globalCiaHandler;
+
+BundleCIAHandler* getGlobalCiaHandler() {
+	return &globalCiaHandler;
+}
+
 static bool IsInstallableMediaType(Service::FS::MediaType media_type) {
     return media_type == Service::FS::MediaType::NAND || media_type == Service::FS::MediaType::SDMC;
 }
@@ -126,6 +133,19 @@ NCCHCryptoFile::NCCHCryptoFile(const std::string& out_file, bool encrypted_conte
         file = std::make_unique<FileUtil::Z3DSWriteIOFile>(
             std::move(file), magic, FileUtil::Z3DSWriteIOFile::DEFAULT_FRAME_SIZE);
     }
+
+    if (!file->IsOpen()) {
+        is_error = true;
+    }
+}
+
+NCCHCryptoFile::NCCHCryptoFile(const std::string& out_file, bool encrypted_content, bool compress) {
+	file = std::make_unique<FileUtil::IOFile>(out_file, "wb");
+	decryption_authorized = true;
+	
+	std::array<u8, 4> magic = {'N', 'C', 'C', 'H'};
+	file = std::make_unique<FileUtil::Z3DSWriteIOFile>(
+		std::move(file), magic, FileUtil::Z3DSWriteIOFile::DEFAULT_FRAME_SIZE);
 
     if (!file->IsOpen()) {
         is_error = true;
@@ -1219,6 +1239,22 @@ void ContentFile::Cancel(FS::MediaType media_type, u64 title_id) {
 BundleCIAHandler::BundleCIAHandler() = default;
 
 bool BundleCIAHandler::RegisterBundle(const std::string& filename) {
+    if (filename.ends_with(".cia") || filename.ends_with(".zcia")) {
+		if(registeredCias[filename] == false) {
+			cia_containers.emplace_back();
+			auto res = cia_containers.back().Load(std::move(std::make_unique<FileUtil::IOFile>(filename, "rb")));
+			
+			if (res != Loader::ResultStatus::Success) {
+				cia_containers.pop_back();
+				return false;
+			}
+			
+			registeredCias[filename] = true;
+		}
+		
+		return true;
+	}
+	
     auto tar = FileUtil::TarArchive(filename);
     auto files = tar.GetFileList();
     if (files.empty()) {
@@ -1244,12 +1280,14 @@ bool BundleCIAHandler::RegisterBundle(const std::string& filename) {
                 cia_containers.clear();
                 return false;
             }
+#ifdef todotodo
             if (cia_containers.back().GetTitleMetadata().HasEncryptedContent(
                     cia_containers.back().GetHeader())) {
                 LOG_ERROR(Service_AM, "Bundle contains encrypted cia file {}", f.name);
                 cia_containers.clear();
                 return false;
             }
+#endif
         }
     }
     return true;
@@ -1633,6 +1671,12 @@ FileSys::Ticket GetTicket(u64 title_id, u64 ticket_id) {
         if (bundle_ticket) {
             return *bundle_ticket;
         }
+		
+		// check global cia handler
+		bundle_ticket = globalCiaHandler.GetTicket(title_id);
+        if (bundle_ticket) {
+            return *bundle_ticket;
+        }
     }
 
     return ticket;
@@ -1655,6 +1699,11 @@ FileSys::TitleMetadata GetTitleMetadata(Service::FS::MediaType media_type, u64 t
         auto& bundle_handler = am->GetBundleCIAHandler();
         if (bundle_handler->HasTitle(tid, media_type)) {
             return *bundle_handler->GetTitleMetadata(tid, media_type);
+        }
+		
+		// check global cia handler
+		if (globalCiaHandler.HasTitle(tid, media_type)) {
+            return *globalCiaHandler.GetTitleMetadata(tid, media_type);
         }
     }
 
@@ -1716,6 +1765,11 @@ bool TitleContentExists(Service::FS::MediaType media_type, u64 tid, std::size_t 
         if (bundle_handler->HasTitle(tid, media_type)) {
             return bundle_handler->HasContent(tid, media_type, index);
         }
+		
+		// check global cia handler
+		if (globalCiaHandler.HasTitle(tid, media_type)) {
+            return globalCiaHandler.HasContent(tid, media_type, index);
+        }
     }
 
     return false;
@@ -1733,6 +1787,11 @@ std::unique_ptr<FileUtil::IOFileBase> GetTitleContent(Service::FS::MediaType med
         auto& bundle_handler = am->GetBundleCIAHandler();
         if (bundle_handler->HasTitle(tid, media_type, index)) {
             return bundle_handler->OpenContentFile(tid, media_type, index);
+        }
+		
+		// check global cia handler
+        if (globalCiaHandler.HasTitle(tid, media_type, index)) {
+            return globalCiaHandler.OpenContentFile(tid, media_type, index);
         }
     }
 
@@ -1875,6 +1934,15 @@ void Module::ScanForTicketsImpl() {
                 am_ticket_list.insert(std::make_pair(e.first, ticket->GetTicketID()));
             }
         }
+		
+		// check global cia handler
+		list = globalCiaHandler.List();
+        for (auto& e : list) {
+            if (am_ticket_list.find(e.first) == am_ticket_list.end()) {
+                auto ticket = globalCiaHandler.GetTicket(e.first);
+                am_ticket_list.insert(std::make_pair(e.first, ticket->GetTicketID()));
+            }
+        }
     }
     LOG_DEBUG(Service_AM, "Finished ticket scan");
 }
@@ -1950,6 +2018,17 @@ void Module::ScanForTitlesImpl(Service::FS::MediaType media_type) {
         if (am) {
             auto& bundle_handler = am->GetBundleCIAHandler();
             auto list = bundle_handler->List();
+            for (auto& e : list) {
+                if (e.second == media_type &&
+                    std::find(am_title_list[static_cast<u32>(media_type)].begin(),
+                              am_title_list[static_cast<u32>(media_type)].end(),
+                              e.first) == am_title_list[static_cast<u32>(media_type)].end()) {
+                    am_title_list[static_cast<u32>(media_type)].push_back(e.first);
+                }
+            }
+			
+			// check global cia handler
+			list = globalCiaHandler.List();
             for (auto& e : list) {
                 if (e.second == media_type &&
                     std::find(am_title_list[static_cast<u32>(media_type)].begin(),

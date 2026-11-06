@@ -82,6 +82,30 @@ object GameHelper {
                             Game.MediaType.GAME_CARD
                         )
                     )
+                } else if(listOf("cia", "zcia").contains(FileUtil.getExtension(it.uri))) {
+                    val filePath = it.uri.toString()
+                    var nativePath: String? = null
+                    if (FileUtil.isNativePath(filePath) || filePath.startsWith("!")
+                    ) {
+                        nativePath = filePath
+                    } else {
+                        nativePath = if (it.uri.scheme == "fd") {
+                            it.uri.toString()
+                        } else {
+                            "!" + NativeLibrary.getNativePath(it.uri)
+                        }
+                    }
+
+                    NativeLibrary.registerBundle(nativePath)
+
+                    games.add(
+                        getGame(
+                            it.uri,
+                            isInstalled = false,
+                            addedToLibrary = true,
+                            Game.MediaType.SDMC
+                        )
+                    )
                 }
             }
         }

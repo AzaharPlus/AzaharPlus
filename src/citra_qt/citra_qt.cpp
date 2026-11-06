@@ -2819,18 +2819,6 @@ void GMainWindow::BootGame(const QString& filename) {
                           filename.startsWith(QString::fromStdString("articinio:/")) ||
                           filename.startsWith(QString::fromStdString("articinin:/"));
 
-    if (!is_artic && filename.endsWith(QStringLiteral(".cia"))) {
-        const auto answer = QMessageBox::question(
-            this, tr("CIA must be installed before usage"),
-            tr("Before using this CIA, you must install it. Do you want to install it now?"),
-            QMessageBox::Yes | QMessageBox::No);
-
-        if (answer == QMessageBox::Yes)
-            InstallCIA(QStringList(filename));
-
-        return;
-    }
-
     show_artic_label = is_artic;
 
     LOG_INFO(Frontend, "Azahar starting...");

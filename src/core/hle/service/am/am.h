@@ -130,6 +130,7 @@ using ProgressCallback = void(std::size_t, std::size_t);
 class NCCHCryptoFile final {
 public:
     NCCHCryptoFile(const std::string& out_file, bool encrypted_content);
+    NCCHCryptoFile(const std::string& out_file, bool encrypted_content, bool compress);
 
     void Write(const u8* buffer, std::size_t length);
     bool IsError() {
@@ -437,6 +438,8 @@ public:
 private:
     std::vector<FileSys::CIAContainer> cia_containers;
 };
+
+BundleCIAHandler* getGlobalCiaHandler();
 
 /**
  * Installs a CIA file from a specified file path.

@@ -6,6 +6,7 @@
 #include "core/hle/service/am/am.h"
 #include "core/hle/service/apt/ns.h"
 #include "core/loader/loader.h"
+#include "core/loader/ncch.h"
 
 namespace Service::NS {
 
@@ -22,6 +23,14 @@ std::shared_ptr<Kernel::Process> LaunchTitle(Core::System& system, FS::MediaType
     auto loader = Loader::GetLoader(path);
     u64 program_id;
 
+	if (!loader) {
+		// check global cia handler
+		if (Service::AM::getGlobalCiaHandler()->HasTitle(title_id, media_type, 0)) {
+			std::unique_ptr<FileUtil::IOFileBase> ciaFile = Service::AM::getGlobalCiaHandler()->OpenContentFile(title_id, media_type, 0);
+			loader = std::make_unique<Loader::AppLoader_NCCH>(system, std::move(*ciaFile));
+		}
+	}
+	
     if (!loader || loader->ReadProgramId(program_id) != Loader::ResultStatus::Success ||
         program_id != title_id) {
         LOG_WARNING(Service_NS, "Could not load title=0x{:016x} media_type={}", title_id,

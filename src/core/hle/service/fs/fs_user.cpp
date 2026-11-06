@@ -1724,7 +1724,7 @@ void FS_USER::RegisterProgramInfo(u32 process_id, u64 program_id, const std::str
     }
 
     program_info_map.insert_or_assign(process_id, ProgramInfo{program_id, media_type});
-    if (media_type == MediaType::GameCard) {
+    if (media_type == MediaType::GameCard && filepath != "") {
         current_gamecard_path = filepath;
     }
 }

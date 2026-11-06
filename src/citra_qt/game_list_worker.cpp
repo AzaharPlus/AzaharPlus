@@ -22,6 +22,8 @@
 #include "core/hle/service/am/am.h"
 #include "core/hle/service/fs/archive.h"
 #include "core/loader/loader.h"
+#include "core/loader/ncch.h"
+#include "core/core.h"
 
 namespace {
 bool HasSupportedFileExtension(const std::string& file_name) {
@@ -112,6 +114,73 @@ void GameListWorker::AddFstEntriesToGameList(const std::string& dir_path, unsign
         } else if (is_dir && recursion > 0) {
             watch_list.append(QString::fromStdString(physical_name));
             AddFstEntriesToGameList(physical_name, recursion - 1, parent_dir, media_type);
+        } else {
+            // register file if cia / zcia
+            if(virtual_name.ends_with(".cia") || virtual_name.ends_with(".zcia")) {
+                Service::AM::getGlobalCiaHandler()->RegisterBundle(physical_name);
+
+				std::unique_ptr<Loader::AppLoader> loader = Loader::GetLoader(physical_name);
+				if (!loader) {
+					return true;
+				}
+
+				bool executable = false;
+				const auto res = loader->IsExecutable(executable);
+				if (!executable && res != Loader::ResultStatus::ErrorEncrypted) {
+					return true;
+				}
+
+				u64 program_id = 0;
+				loader->ReadProgramId(program_id);
+				
+				u32 tid_high = static_cast<u32>(program_id >> 32);
+				if(tid_high == 0x0004000E || tid_high == 0x0004008C) {	// skip updates and dlcs
+					return true;
+				}
+
+				u64 extdata_id = 0;
+				loader->ReadExtdataId(extdata_id);
+
+				std::vector<u8> smdh;
+				loader->ReadIcon(smdh, true);
+
+				const auto system_title = ((program_id >> 32) & 0xFFFFFFFF) == 0x00040010;
+				if (Loader::IsValidSMDH(smdh)) {
+					if (system_title) {
+						auto smdh_struct = reinterpret_cast<Loader::SMDH*>(smdh.data());
+						if (!smdh_struct->flags.visible) {
+							// Skip system titles without the visible flag.
+							return true;
+						}
+					}
+				} else if (UISettings::values.game_list_hide_no_icon || system_title) {
+					// Skip this invalid entry
+					return true;
+				}
+
+				auto it = FindMatchingCompatibilityEntry(compatibility_list, program_id);
+
+				// The game list uses this as compatibility number for untested games
+				QString compatibility(QStringLiteral("99"));
+				if (it != compatibility_list.end())
+					compatibility = it->second.first;
+
+				emit EntryReady(
+					{
+						new GameListItemPath(QString::fromStdString(physical_name), smdh, program_id,
+											 extdata_id, media_type,
+											 res == Loader::ResultStatus::ErrorEncrypted,
+											 loader->GetFileType() == Loader::FileType::CCI),
+						new GameListItemCompat(compatibility),
+						new GameListItemRegion(smdh),
+						new GameListItem(QString::fromStdString(
+							Loader::GetFileTypeString(loader->GetFileType(), loader->IsFileCompressed(),
+													  loader->IsFileBundle()))),
+						new GameListItemSize(FileUtil::GetSize(physical_name)),
+						new GameListItemPlayTime(play_time_manager.GetPlayTime(program_id)),
+					},
+					parent_dir);
+            }
         }
 
         return true;
