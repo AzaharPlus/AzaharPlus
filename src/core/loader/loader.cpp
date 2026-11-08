@@ -159,7 +159,13 @@ std::unique_ptr<AppLoader> GetLoader(const std::string& filename) {
     // adapt to cia
     if (filename.ends_with(".cia") || filename.ends_with(".zcia")) {
         FileSys::CIAContainer ciac;
-        auto res = ciac.Load(std::move(std::make_unique<FileUtil::IOFile>(filename, "rb")));
+		std::unique_ptr<FileUtil::IOFileBase> file = std::make_unique<FileUtil::IOFile>(filename, "rb");
+		
+		if (FileUtil::Z3DSReadIOFile::GetUnderlyingFileMagic(file.get()) != std::nullopt) {
+			file = std::make_unique<FileUtil::Z3DSReadIOFile>(std::move(file));
+		}
+		
+        auto res = ciac.Load(std::move(file));
 
         if (res == Loader::ResultStatus::Success) {
             u64 title_id = ciac.GetTitleMetadata().GetTitleID();

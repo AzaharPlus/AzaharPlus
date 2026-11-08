@@ -1399,7 +1399,13 @@ bool BundleCIAHandler::RegisterBundle(const std::string& filename) {
     if (filename.ends_with(".cia") || filename.ends_with(".zcia")) {
 		if(registeredCias[filename] == false) {
 			cia_containers.emplace_back();
-			auto res = cia_containers.back().Load(std::move(std::make_unique<FileUtil::IOFile>(filename, "rb")));
+			std::unique_ptr<FileUtil::IOFileBase> file = std::make_unique<FileUtil::IOFile>(filename, "rb");
+			
+            if (FileUtil::Z3DSReadIOFile::GetUnderlyingFileMagic(file.get()) != std::nullopt) {
+                file = std::make_unique<FileUtil::Z3DSReadIOFile>(std::move(file));
+            }
+			
+			auto res = cia_containers.back().Load(std::move(file));
 			
 			if (res != Loader::ResultStatus::Success) {
 				cia_containers.pop_back();
