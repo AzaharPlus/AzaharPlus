@@ -98,14 +98,16 @@ object GameHelper {
 
                     NativeLibrary.registerBundle(nativePath)
 
-                    games.add(
-                        getGame(
-                            it.uri,
-                            isInstalled = false,
-                            addedToLibrary = true,
-                            Game.MediaType.SDMC
-                        )
-                    )
+                    val game =  getGame(
+                                    it.uri,
+                                    isInstalled = false,
+                                    addedToLibrary = true,
+                                    Game.MediaType.SDMC
+                                )
+
+                    if(game.valid) {
+                        games.add(game)
+                    }
                 }
             }
         }
@@ -133,8 +135,15 @@ object GameHelper {
             gameInfo = GameInfo(nativePath)
         }
 
-        val valid = gameInfo.isValid()
+        var valid = gameInfo.isValid()
         if (!valid) {
+            gameInfo = null
+        }
+
+        val tid = gameInfo?.getTitleID()
+
+        if(tid?.shr(32) == 0x0004000EL || tid?.shr(32) == 0x0004008CL) {
+            valid = false
             gameInfo = null
         }
 
