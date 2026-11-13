@@ -1774,10 +1774,7 @@ ResultVal<u16> FS_USER::GetSpecialContentIndexFromTMD(MediaType media_type, u64 
         return ResultUnknown;
     }
 
-    std::string tmd_path = AM::GetTitleMetadataPath(media_type, title_id);
-
-    FileSys::TitleMetadata tmd;
-    if (tmd.Load(tmd_path) != Loader::ResultStatus::Success || type == SpecialContentType::Update) {
+    if (type == SpecialContentType::Update) {
         // TODO(B3N30): Find correct result code
         return ResultUnknown;
     }

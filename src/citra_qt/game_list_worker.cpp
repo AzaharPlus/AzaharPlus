@@ -54,6 +54,12 @@ void GameListWorker::AddFstEntriesToGameList(const std::string& dir_path, unsign
         const std::string physical_name = directory + DIR_SEP + virtual_name;
         const bool is_dir = FileUtil::IsDirectory(physical_name);
         if (!is_dir && HasSupportedFileExtension(physical_name)) {
+			// register file if cci / zcci / 3ds / z3ds
+            if(virtual_name.ends_with(".cci") || virtual_name.ends_with(".zcci")
+			|| virtual_name.ends_with(".3ds") || virtual_name.ends_with(".z3ds")) {
+                Service::AM::getGlobalCciHandler()->RegisterCci(physical_name);
+			}
+			
             std::unique_ptr<Loader::AppLoader> loader = Loader::GetLoader(physical_name);
             if (!loader) {
                 return true;

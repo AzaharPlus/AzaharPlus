@@ -1184,7 +1184,7 @@ u64 GetHomeMenuTitleId(u32 region) {
 
 std::string GetHomeMenuNcchPath(u32 region) {
     return Service::AM::GetTitleContentPath(Service::FS::MediaType::NAND,
-                                            GetHomeMenuTitleId(region));
+                                            GetHomeMenuTitleId(region), 0, false, true);
 }
 
 std::optional<u32> GetSystemTitleRegion(u64 title_id) {

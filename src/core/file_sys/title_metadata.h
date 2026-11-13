@@ -109,6 +109,9 @@ public:
     u32 GetSignatureType() const {
         return signature_type;
     }
+	
+	void init();
+	
     const std::vector<u8>& GetSignature() const {
         return tmd_signature;
     }

@@ -830,7 +830,7 @@ bool DLP_Clt_Base::NeedsContentDownload(Network::MacAddress mac_addr) {
     }
     auto tinfo = scanned_title_info[GetCachedTitleInfoIdx(mac_addr)].first;
     u64 title_id = DLP_CHILD_TID_HIGH | (tinfo.unique_id << 8);
-    return !FileUtil::Exists(AM::GetTitleContentPath(FS::MediaType::NAND, title_id));
+    return !FileUtil::Exists(AM::GetTitleContentPath(FS::MediaType::NAND, title_id, 0, false, false));
 }
 
 // DLP Fragments contain encrypted CIA content by design.

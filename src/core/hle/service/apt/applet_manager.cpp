@@ -20,7 +20,6 @@
 #include "core/hle/service/gsp/gsp_gpu.h"
 #include "core/hle/service/hid/hid.h"
 #include "video_core/utils.h"
-#include "core/loader/ncch.h"
 
 SERVICE_CONSTRUCT_IMPL(Service::APT::AppletManager)
 
@@ -1426,7 +1425,7 @@ Result AppletManager::PrepareToStartApplication(u64 title_id, FS::MediaType medi
     if (media_type == FS::MediaType::GameCard) {
         path = system.GetCartridge();
     } else {
-        path = AM::GetTitleContentPath(media_type, title_id);
+        path = AM::GetTitleContentPath(media_type, title_id, 0, false, true);
     }
 
     next_app_mediatype = media_type;
@@ -1434,15 +1433,9 @@ Result AppletManager::PrepareToStartApplication(u64 title_id, FS::MediaType medi
     auto loader = Loader::GetLoader(path);
 
     if (!loader) {
-		// check global cia handler
-		if (Service::AM::getGlobalCiaHandler()->HasTitle(title_id, media_type, 0)) {
-			std::unique_ptr<FileUtil::IOFileBase> ciaFile = Service::AM::getGlobalCiaHandler()->OpenContentFile(title_id, media_type, 0);
-			loader = std::make_unique<Loader::AppLoader_NCCH>(system, std::move(*ciaFile));
-		} else {
-			LOG_ERROR(Service_APT, "Could not find .app for title 0x{:016x}", title_id);
-			// TODO: Find proper error code
-			return ResultUnknown;
-		}
+        LOG_ERROR(Service_APT, "Could not find .app for title 0x{:016x}", title_id);
+        // TODO: Find proper error code
+        return ResultUnknown;
     }
 
     auto plg_ldr = Service::PLGLDR::GetService(system);

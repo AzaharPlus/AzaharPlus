@@ -74,6 +74,22 @@ object GameHelper {
                 addGamesRecursive(games, FileUtil.listFiles(it.uri), depth - 1)
             } else {
                 if (Game.extensions.contains(FileUtil.getExtension(it.uri))) {
+                    if(listOf("cci", "zcci", "3ds", "z3ds").contains(FileUtil.getExtension(it.uri))) {
+                        val filePath = it.uri.toString()
+                        var nativePath: String? = null
+                        if (FileUtil.isNativePath(filePath) || filePath.startsWith("!")
+                        ) {
+                            nativePath = filePath
+                        } else {
+                            nativePath = if (it.uri.scheme == "fd") {
+                                it.uri.toString()
+                            } else {
+                                "!" + NativeLibrary.getNativePath(it.uri)
+                            }
+                        }
+                        NativeLibrary.registerCci(nativePath)
+                    }
+
                     games.add(
                         getGame(
                             it.uri,

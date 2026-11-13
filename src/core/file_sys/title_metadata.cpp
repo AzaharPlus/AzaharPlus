@@ -95,6 +95,13 @@ Loader::ResultStatus TitleMetadata::Load(std::span<const u8> file_data, std::siz
     return *load_result;
 }
 
+void TitleMetadata::init() {
+	tmd_body.content_count = 1;
+	AddContentChunk(ContentChunk());
+	
+	load_result = Loader::ResultStatus::Success;
+}
+
 Loader::ResultStatus TitleMetadata::Save(const std::string& file_path) {
     FileUtil::IOFile file(file_path, "wb");
     if (!file.IsOpen())

@@ -668,6 +668,8 @@ object NativeLibrary {
 
     external fun registerBundle(path: String?): Boolean
 
+    external fun registerCci(path: String?): Boolean
+
     external fun removeAmiibo()
 
     external fun getProgramId(): String

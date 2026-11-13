@@ -465,6 +465,32 @@ private:
 
 BundleCIAHandler* getGlobalCiaHandler();
 
+struct CciContainer {
+    u64 tid;
+	std::string filepath;
+    FileSys::Ticket ticket;
+    FileSys::TitleMetadata tmd;
+};
+
+class CciHandler {
+public:
+    CciHandler();
+
+    bool RegisterCci(const std::string& filename);
+
+    bool HasTitle(u64 title_id) const;
+
+    const FileSys::Ticket* GetTicket(u64 title_id) const;
+
+    const FileSys::TitleMetadata* GetTitleMetadata(u64 title_id) const;
+
+    std::unique_ptr<FileUtil::IOFileBase> OpenContentFile(u64 title_id, u64 content_index) const;
+
+    std::vector<CciContainer> cci_containers;
+};
+
+CciHandler* getGlobalCciHandler();
+
 /**
  * Installs a CIA file from a specified file path.
  * @param path file path of the CIA file to install
@@ -549,8 +575,8 @@ std::unique_ptr<FileUtil::IOFileBase> GetTitleContent(Service::FS::MediaType med
  * @param update set true if the incoming TMD should be used instead of the current TMD
  * @returns string path to the .app file
  */
-std::string GetTitleContentPath(FS::MediaType media_type, u64 tid, std::size_t index = 0,
-                                bool update = false);
+std::string GetTitleContentPath(FS::MediaType media_type, u64 tid, std::size_t index,
+                                bool update, bool includeHandlers);
 
 /**
  * Get the folder for a title's installed content.

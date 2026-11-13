@@ -6,7 +6,6 @@
 #include "core/hle/service/am/am.h"
 #include "core/hle/service/apt/ns.h"
 #include "core/loader/loader.h"
-#include "core/loader/ncch.h"
 
 namespace Service::NS {
 
@@ -17,20 +16,12 @@ std::shared_ptr<Kernel::Process> LaunchTitle(Core::System& system, FS::MediaType
     if (media_type == FS::MediaType::GameCard) {
         path = system.GetCartridge();
     } else {
-        path = AM::GetTitleContentPath(media_type, title_id);
+        path = AM::GetTitleContentPath(media_type, title_id, 0, false, true);
     }
 
     auto loader = Loader::GetLoader(path);
     u64 program_id;
 
-	if (!loader) {
-		// check global cia handler
-		if (Service::AM::getGlobalCiaHandler()->HasTitle(title_id, media_type, 0)) {
-			std::unique_ptr<FileUtil::IOFileBase> ciaFile = Service::AM::getGlobalCiaHandler()->OpenContentFile(title_id, media_type, 0);
-			loader = std::make_unique<Loader::AppLoader_NCCH>(system, std::move(*ciaFile));
-		}
-	}
-	
     if (!loader || loader->ReadProgramId(program_id) != Loader::ResultStatus::Success ||
         program_id != title_id) {
         LOG_WARNING(Service_NS, "Could not load title=0x{:016x} media_type={}", title_id,
@@ -83,16 +74,13 @@ void RebootToTitle(Core::System& system, FS::MediaType media_type, u64 title_id,
     if (media_type == FS::MediaType::GameCard) {
         new_path = system.GetCartridge();
     } else {
-        new_path = AM::GetTitleContentPath(media_type, title_id);
+        new_path = AM::GetTitleContentPath(media_type, title_id, 0, false, true);
     }
 
-    if (new_path.empty() || !FileUtil::Exists(new_path)) {
-        // TODO: This can happen if the requested title is not installed. Need a way to find
-        // non-installed titles in the game list.
+    if (new_path.empty()) {
         LOG_CRITICAL(Service_APT,
-                     "Failed to find title '{}' to jump to, resetting current title instead.",
-                     new_path);
-        new_path.clear();
+                     "Failed to find title '{:2x}' to jump to, resetting current title instead.",
+                     title_id);
     }
 
     std::optional<u8> mem_mode_u8;
