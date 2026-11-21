@@ -140,7 +140,8 @@ void GameListWorker::AddFstEntriesToGameList(const std::string& dir_path, unsign
 				loader->ReadProgramId(program_id);
 				
 				u32 tid_high = static_cast<u32>(program_id >> 32);
-				if(tid_high == 0x0004000E || tid_high == 0x0004008C) {	// skip updates and dlcs
+				if(tid_high == 0x0004000E || tid_high == 0x0004008C					// skip updates and dlcs
+				|| tid_high == 0x00040030 || tid_high == 0x00040130 || tid_high == 0x00040138) {	// skip system applets, modules and firmwares
 					return true;
 				}
 

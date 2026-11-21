@@ -156,9 +156,11 @@ object GameHelper {
             gameInfo = null
         }
 
-        val tid = gameInfo?.getTitleID()
+        val tid_high = gameInfo?.getTitleID()?.shr(32)
 
-        if(tid?.shr(32) == 0x0004000EL || tid?.shr(32) == 0x0004008CL) {
+        if(tid_high == 0x0004000EL || tid_high == 0x0004008CL       // skip updates and DLCs
+        || tid_high == 0x00040030L || tid_high == 0x00040130L || tid_high == 0x00040138L     // skip system applets, modules and firmwares
+        || tid_high == 0x000400dbL || tid_high == 0x0004001bL || tid_high == 0x0004009bL) {     // skip system archives
             valid = false
             gameInfo = null
         }
