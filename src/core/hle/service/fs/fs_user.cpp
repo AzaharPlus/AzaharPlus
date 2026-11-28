@@ -1769,17 +1769,15 @@ ResultVal<u16> FS_USER::GetSpecialContentIndexFromGameCard(u64 title_id, Special
 
 ResultVal<u16> FS_USER::GetSpecialContentIndexFromTMD(MediaType media_type, u64 title_id,
                                                       SpecialContentType type) {
-    if (type > SpecialContentType::DLPChild) {
-        // TODO(B3N30): Find correct result code
-        return ResultUnknown;
-    }
-
-    if (type == SpecialContentType::Update) {
+    if (type > SpecialContentType::DLPChild || type == SpecialContentType::Update) {
         // TODO(B3N30): Find correct result code
         return ResultUnknown;
     }
 
     // TODO(B3N30): Does real 3DS check if content exists in TMD?
+    if(! AM::TitleContentExists(media_type, title_id, static_cast<u16>(type) - 1, false)){
+        return ResultUnknown;
+    }
 
     switch (type) {
     case SpecialContentType::Manual:
