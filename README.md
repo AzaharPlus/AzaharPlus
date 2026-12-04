@@ -9,6 +9,9 @@ Each version is the same as the corresponding version of Azahar exept for this:
 - Built in cheats
 - Amiibo generation
 - Better multiplayer compatibility with other Citra forks
+- cia files (games, updates and DLCs) can be placed in the game folder like cci/3ds files instead of being installed
+- cci/3ds games appear on the 3ds home screen as if they were installed
+
 
 The Azahar logo is the property of PabloMK7 and angyartanddraw
 ---
